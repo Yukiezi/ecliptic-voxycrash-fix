@@ -31,24 +31,21 @@ Append `"compat.voxy.ModelFactoryModelBlockStatePairAccessor"` to the `client` a
 
 ## 3. Normalize model entries in `MixinModelFactory.java`
 
-In `eclipticseasons$rebuildTintTable$Impl()`, replace the direct typed iteration over `modelsRequiringBiomeColours` with a normalization step before allocating the upload buffer:
+In `eclipticseasons$rebuildTintTable$Impl()`, replace the direct typed iteration over `modelsRequiringBiomeColours` with this normalization step before allocating the upload buffer. This deliberately handles each item individually, including a mixed list:
 
 ```java
 List<?> coloursR = this.modelsRequiringBiomeColours;
 if (biomeCount == 0 || coloursR.isEmpty()) return;
 
-List<Pair<Integer, BlockState>> colours;
-if (coloursR.getFirst() instanceof Pair) {
-    colours = (List<Pair<Integer, BlockState>>) coloursR;
-} else {
-    colours = new ArrayList<>();
-    for (Object o : coloursR) {
-        if (o instanceof ModelFactoryModelBlockStatePairAccessor accessor) {
-            colours.add(new Pair<>(accessor.eclipticseasons$getModel(),
-                                   accessor.eclipticseasons$getState()));
-        } else if (o != null) {
-            EclipticSeasons.logger("Unknown Voxy model pair class " + o.getClass().getName());
-        }
+List<Pair<Integer, BlockState>> colours = new ArrayList<>();
+for (Object o : coloursR) {
+    if (o instanceof Pair<?, ?> pair) {
+        colours.add((Pair<Integer, BlockState>) pair);
+    } else if (o instanceof ModelFactoryModelBlockStatePairAccessor accessor) {
+        colours.add(new Pair<>(accessor.eclipticseasons$getModel(),
+                               accessor.eclipticseasons$getState()));
+    } else if (o != null) {
+        EclipticSeasons.logger("Unknown Voxy model pair class " + o.getClass().getName());
     }
 }
 if (colours.isEmpty()) return;
@@ -62,7 +59,7 @@ Keep the existing per-entry tint calculation and upload logic, iterating over `c
 
 ## Expected behavior
 
-Both Voxy representations—`Pair<Integer, BlockState>` and `ModelBlockStatePair`—are supported. The seasonal tint refresh remains enabled; this does not disable Voxy or seasonal foliage integration.
+Both Voxy representations—`Pair<Integer, BlockState>` and `ModelBlockStatePair`—are supported, even if they occur in one list. Seasonal tint refresh remains enabled; this does not disable Voxy or seasonal foliage integration.
 
 ## Build note
 
