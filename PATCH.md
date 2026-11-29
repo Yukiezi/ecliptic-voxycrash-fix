@@ -1,6 +1,6 @@
 # Source patch: Ecliptic Seasons Fabricated 26.2 + Voxy 0.2.19-beta
 
-This patch ports the compatibility fix present in the upstream `26.2` source branch to the older distributed jar/source snapshot that crashes.
+Ports the compatibility change found in the upstream Ecliptic Seasons Fabricated `26.2` source branch to the older supplied jar snapshot that crashes.
 
 ## 1. Add Mixin accessor
 
@@ -27,31 +27,15 @@ public interface ModelFactoryModelBlockStatePairAccessor {
 
 ## 2. Register the accessor
 
-In `src/client/resources/ecliptic-seasons.client.mixins.json`, append
-`"compat.voxy.ModelFactoryModelBlockStatePairAccessor"` to the `client` array alongside the other Voxy mixins.
+Append `"compat.voxy.ModelFactoryModelBlockStatePairAccessor"` to the `client` array in `src/client/resources/ecliptic-seasons.client.mixins.json`, next to the existing Voxy mixins.
 
-## 3. Replace tint-table list assumption
+## 3. Normalize model entries in `MixinModelFactory.java`
 
-In `MixinModelFactory.java`, change the shadow field from:
-
-```java
-@Shadow @Final
-private List<Pair<Integer, BlockState>> modelsRequiringBiomeColours;
-```
-
-to use a wildcard-compatible local view (the backing field's erasure remains `List`):
-
-```java
-@Shadow @Final
-private List<Pair<Integer, BlockState>> modelsRequiringBiomeColours;
-```
-
-Inside `eclipticseasons$rebuildTintTable$Impl()`, before the tint iteration, normalize the list:
+In `eclipticseasons$rebuildTintTable$Impl()`, replace the direct typed iteration over `modelsRequiringBiomeColours` with a normalization step before allocating the upload buffer:
 
 ```java
 List<?> coloursR = this.modelsRequiringBiomeColours;
-int modelCount = coloursR.size();
-if (biomeCount == 0 || modelCount == 0) return;
+if (biomeCount == 0 || coloursR.isEmpty()) return;
 
 List<Pair<Integer, BlockState>> colours;
 if (coloursR.getFirst() instanceof Pair) {
@@ -67,14 +51,19 @@ if (coloursR.getFirst() instanceof Pair) {
         }
     }
 }
+if (colours.isEmpty()) return;
+
+MemoryBuffer upload = new MemoryBuffer(
+        (long) biomeCount * colours.size() * Integer.BYTES);
+long pointer = upload.address;
 ```
 
-Then keep the existing `for (Pair<Integer, BlockState> entry : colours)` tint-table loop. Preserve the existing upload size calculation based on the original `modelCount` only if all entries are normalized; for unknown entries, the safe implementation should size by `colours.size()` after normalization. In other words, allocate `MemoryBuffer((long) biomeCount * colours.size() * Integer.BYTES)` after `colours` has been prepared, so skipped unknown types cannot leave unwritten buffer bytes.
+Keep the existing per-entry tint calculation and upload logic, iterating over `colours` rather than the raw list. The original source already imports `ArrayList`, `List`, `Pair`, `BlockState`, and `EclipticSeasons`.
 
 ## Expected behavior
 
-Voxy's `Pair` and `ModelBlockStatePair` representations are both handled. The seasonal tint refresh continues to run; Voxy and seasonal foliage support are not disabled.
+Both Voxy representations—`Pair<Integer, BlockState>` and `ModelBlockStatePair`—are supported. The seasonal tint refresh remains enabled; this does not disable Voxy or seasonal foliage integration.
 
 ## Build note
 
-This repository is a patch/documentation repository, not the Ecliptic Seasons Gradle source checkout. Apply the source changes to the matching 26.2 source tree and build there. No binary jar is claimed or included.
+This repository is a patch/documentation repository, not the Ecliptic Seasons Gradle source checkout. Apply the source changes to the matching 26.2 source tree and build there. No binary jar is included or claimed.
