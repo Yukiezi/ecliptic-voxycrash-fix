@@ -1,0 +1,51 @@
+name: Build patched Ecliptic Seasons 26.2
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout patch repository
+        uses: actions/checkout@v4
+      - name: Checkout upstream 26.2 source with verified fix
+        uses: actions/checkout@v4
+        with:
+          repository: TeamTeaMC/Ecliptic-Seasons-Fabricated
+          ref: 26.2
+          path: upstream
+      - name: Verify source contains Voxy model-pair compatibility
+        shell: bash
+        run: |
+          grep -q 'ModelFactoryModelBlockStatePairAccessor' upstream/src/client/java/com/teamtea/eclipticseasons/client/mixin/compat/voxy/MixinModelFactory.java
+          grep -q 'List<?> coloursR' upstream/src/client/java/com/teamtea/eclipticseasons/client/mixin/compat/voxy/MixinModelFactory.java
+          grep -q 'ModelFactoryModelBlockStatePairAccessor' upstream/src/client/resources/ecliptic-seasons.client.mixins.json
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Build Ecliptic Seasons
+        working-directory: upstream
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon clean build
+      - name: Collect built mod jar
+        shell: bash
+        run: |
+          mkdir -p dist
+          find upstream/build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' -exec cp {} dist/ \;
+          test -n "$(find dist -maxdepth 1 -type f -name '*.jar' -print -quit)"
+      - name: Upload compiled jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: ecliptic-seasons-26.2-voxy-patched
+          path: dist/*.jar
+          if-no-files-found: error
+          retention-days: 14
